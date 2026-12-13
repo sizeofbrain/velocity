@@ -1,0 +1,71 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-artifacts:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: velocity-windows-x64
+            sep: ";"
+            bin_name: velocity.exe
+            release_bin: velocity-windows-x64.exe
+          - os: ubuntu-latest
+            artifact_name: velocity-linux-x64
+            sep: ":"
+            bin_name: velocity
+            release_bin: velocity-linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install build jsonschema cryptography pyinstaller
+      - run: python -m build
+      - run: mvn -B -f java_analyzer/pom.xml package
+      - run: python -m unittest discover -s tests -v
+      - name: Build standalone CLI executable
+        shell: bash
+        run: |
+          pyinstaller --onefile --clean --name velocity \
+            --add-data "fingerprint-database/fingerprints${{ matrix.sep }}fingerprint-database/fingerprints" \
+            --add-data "java_analyzer/build/velocity-bytecode-analyzer-2.0.0.jar${{ matrix.sep }}java_analyzer/build" \
+            velocity_cli.py
+          cp "dist/${{ matrix.bin_name }}" "dist/${{ matrix.release_bin }}"
+          ./dist/${{ matrix.release_bin }} --version
+          ./dist/${{ matrix.release_bin }} capabilities
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: |
+            dist/${{ matrix.release_bin }}
+            dist/*.whl
+            dist/*.tar.gz
+            java_analyzer/target/*.jar
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-artifacts]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
