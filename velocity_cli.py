@@ -12,10 +12,19 @@ from velocity_core.hashing import ContentHashCache
 from velocity_core.pipelines import FlashPipeline, LivePipeline, ProPipeline
 from velocity_core.platforms import get_platform_adapter
 
+VELOCITY_VERSION = "2.0.0"
+
+
+def _resource_root() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass)
+    return Path(__file__).resolve().parent
+
 
 def _load_db(db_dir: Optional[str]) -> FingerprintDatabase:
     db = FingerprintDatabase(revision="local-2.0")
-    path = Path(db_dir) if db_dir else (Path(__file__).resolve().parent / "fingerprint-database" / "fingerprints")
+    path = Path(db_dir) if db_dir else (_resource_root() / "fingerprint-database" / "fingerprints")
     if path.is_dir():
         db.load_directory(path)
     return db
@@ -23,6 +32,7 @@ def _load_db(db_dir: Optional[str]) -> FingerprintDatabase:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="velocity", description="Velocity Minecraft Forensic Scanner")
+    parser.add_argument("--version", action="version", version=f"velocity {VELOCITY_VERSION}")
     parser.add_argument("mode", choices=("flash", "pro", "live", "discover", "capabilities"))
     parser.add_argument("targets", nargs="*", help="Optional files or directories to scan")
     parser.add_argument("--db", dest="db_dir", default=None, help="Fingerprint database directory")
@@ -60,7 +70,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     db = _load_db(args.db_dir)
     cache = ContentHashCache(Path(".velocity_cache") / "hashes.json")
 
-    default_asm = Path(__file__).resolve().parent / "java_analyzer" / "build" / "velocity-bytecode-analyzer-2.0.0.jar"
+    default_asm = _resource_root() / "java_analyzer" / "build" / "velocity-bytecode-analyzer-2.0.0.jar"
     asm_jar = args.asm_jar or (str(default_asm) if default_asm.is_file() else None)
 
     if args.mode == "flash":

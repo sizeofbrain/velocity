@@ -41,3 +41,41 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo check --manifest-path rust_accel/Cargo.toml
+
+  build-executables:
+    needs: [python-tests, java-analyzer]
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: velocity-windows-x64
+            sep: ";"
+            bin_name: velocity.exe
+          - os: ubuntu-latest
+            artifact_name: velocity-linux-x64
+            sep: ":"
+            bin_name: velocity
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip
+      - run: pip install jsonschema cryptography pyinstaller
+      - name: Build standalone CLI executable
+        shell: bash
+        run: |
+          pyinstaller --onefile --clean --name velocity \
+            --add-data "fingerprint-database/fingerprints${{ matrix.sep }}fingerprint-database/fingerprints" \
+            --add-data "java_analyzer/build/velocity-bytecode-analyzer-2.0.0.jar${{ matrix.sep }}java_analyzer/build" \
+            velocity_cli.py
+      - name: Smoke test executable
+        shell: bash
+        run: |
+          ./dist/${{ matrix.bin_name }} --version
+          ./dist/${{ matrix.bin_name }} capabilities
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.bin_name }}

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
@@ -45,7 +46,18 @@ class TestPhase5DiscoveryAndPlatforms(unittest.TestCase):
 
         win_adapter = WindowsPlatformAdapter()
         stages = win_adapter.collect_platform_forensics()
-        self.assertEqual(stages[0].status, ScanStatus.UNSUPPORTED)
+        self.assertGreaterEqual(len(stages), 1)
+        if sys.platform == "win32":
+            self.assertIn(
+                stages[0].status,
+                {
+                    ScanStatus.COMPLETED,
+                    ScanStatus.PARTIALLY_COMPLETED,
+                    ScanStatus.INSUFFICIENT_PERMISSIONS,
+                },
+            )
+        else:
+            self.assertEqual(stages[0].status, ScanStatus.UNSUPPORTED)
 
         android_adapter = AndroidPlatformAdapter()
         st, procs = android_adapter.list_minecraft_processes()
